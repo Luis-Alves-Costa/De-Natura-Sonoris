@@ -1,0 +1,181 @@
+<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Jingle Bells · mãozinhas ao piano</title><meta name="claude:search" content="Piano de Natal animado: duas mãozinhas tocam no teclado, com som de sintetizador inspirado em Vangelis, os cânticos Jingle Bells, Adeste Fideles (O Come, All Ye Faithful) e Silent Night. Escolhe o cântico numa caixa de seleção, ajusta o tempo e carrega em Tocar. Também conhecido como piano virtual de Natal ou mãos a tocar piano.">
+<style>
+:root{--bg:#f6f1e7;--fg:#241f31;--card:#fffaf0;--ac:#b4472b;--ac2:#1d7a8c;--mut:#6b6477;--ln:#d9cfbd;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#120f24;--fg:#efe8ff;--card:#1d1838;--ac:#ffb454;--ac2:#4fd1c5;--mut:#a79fc4;--ln:#3a3366}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#120f24;--fg:#efe8ff;--card:#1d1838;--ac:#ffb454;--ac2:#4fd1c5;--mut:#a79fc4;--ln:#3a3366}
+*{box-sizing:border-box}html,body{margin:0}body{background:var(--bg);color:var(--fg);font:16px/1.55 Georgia,"Times New Roman",serif;max-width:980px;margin:auto;padding:0 12px 40px}
+h1{font-size:2.2rem;margin:.6em 0 0;letter-spacing:.04em;background:linear-gradient(90deg,var(--ac),var(--ac2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--mut);font-style:italic;margin:0 0 .8em}
+button{font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--ln);border-radius:20px;padding:8px 14px;cursor:pointer;min-height:40px}button:active{background:var(--ac);color:var(--bg);border-color:var(--ac)}
+input[type=range]{accent-color:var(--ac)}select{font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--ln);border-radius:10px;padding:8px 10px;min-height:40px}.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:8px 0}
+</style></head><body>
+<h1>🎄 Mãozinhas de Natal</h1><p class="sub" id="info"></p>
+<div class="row"><label>Cântico <select id="sg"><option value="jingle">Jingle Bells</option><option value="adeste">Adeste Fideles</option><option value="silent">Silent Night</option></select></label><button id="pb" onclick="prel()">▶ Tocar</button><label>Tempo ♩ <input type="range" id="bp" min="70" max="160" value="116" style="width:130px"></label><label>🔊 <input type="range" id="vol" min="0" max="100" value="80" style="width:100px"></label></div>
+<svg id="kb" viewBox="0 0 560 340" style="width:100%;aspect-ratio:560/340;border-radius:12px;display:block"></svg>
+<script>
+const $=s=>document.querySelector(s),cv=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+let AC,_MB=null,_NB=null;
+function ac(){if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();if(AC.state=='suspended')AC.resume();return AC}
+const gs=(x,m,w)=>Math.exp(-Math.pow((x-m)/w,2));
+// Som estilo Vangelis (sintetizador de ambiente), da versão v2
+const _PW={};
+function MBn(){
+  if(_MB) return _MB;
+  const a=ac(), i=a.createGain(), m=a.createGain(), c=a.createDynamicsCompressor();
+  m.gain.value=.55*(+$('#vol').value/100);
+  c.threshold.value=-22; c.knee.value=18; c.ratio.value=3.5; c.attack.value=.006; c.release.value=.25;
+  i.connect(m); m.connect(c); c.connect(a.destination);
+
+  const L=Math.floor(a.sampleRate*2.6), b=a.createBuffer(2,L,a.sampleRate);
+  for(let ch=0;ch<2;ch++){
+    const d=b.getChannelData(ch);
+    for(let k=0;k<L;k++) d[k]=(Math.random()*2-1)*Math.pow(1-k/L,2.4);
+  }
+  const cvb=a.createConvolver(), w=a.createGain();
+  cvb.buffer=b; w.gain.value=.22;
+  c.connect(cvb); cvb.connect(w); w.connect(a.destination);
+
+  const dL=a.createDelay(0.05), dR=a.createDelay(0.05), dg=a.createGain();
+  dL.delayTime.value=.028; dR.delayTime.value=.041;
+  dg.gain.value=.14;
+  c.connect(dL); c.connect(dR);
+  dL.connect(dg); dR.connect(dg); dg.connect(a.destination);
+
+  return _MB={in:i, master:m};
+}
+
+$('#vol').addEventListener('input',()=>{
+  if(_MB) _MB.master.gain.setTargetAtTime(.55*(+$('#vol').value/100),AC.currentTime,.02);
+});
+
+function pwv(f,fn,mx){
+  const a=ac(), key=Math.round(f*100);
+  if(_PW[key]) return _PW[key];
+  const N=Math.max(2,Math.min(mx||48,Math.floor(Math.min(14000,a.sampleRate/2.3)/f)));
+  const re=new Float32Array(N+1), im=new Float32Array(N+1);
+  for(let n=1;n<=N;n++) im[n]=Math.max(0,fn(n,n*f)||0);
+  return _PW[key]=a.createPeriodicWave(re,im);
+}
+
+function vib(a,o,t,r,dp,dl){
+  const l=a.createOscillator(), g=a.createGain();
+  l.frequency.value=r*(.95+Math.random()*.1);
+  g.gain.setValueAtTime(0,t);
+  g.gain.setValueAtTime(0,t+dl);
+  g.gain.linearRampToValueAtTime(dp,t+dl+.5);
+  l.connect(g); g.connect(o.detune);
+  l.start(t); return l;
+}
+
+function mkH(a,env,src,dest,tau){
+  const rg=a.createGain();
+  env.connect(rg); rg.connect(dest);
+  let dn=0;
+  return {
+    rel(t2,tx){
+      if(dn) return; dn=1;
+      const T=Math.max(t2,a.currentTime), k=tx||tau;
+      rg.gain.setValueAtTime(1,T);
+      rg.gain.setTargetAtTime(0,T,k);
+      src.forEach(s=>{try{s.stop(T+k*8+.08)}catch(e){}});
+    },
+    kill(){
+      dn=1; const T=a.currentTime;
+      try{rg.gain.cancelScheduledValues(T); rg.gain.setTargetAtTime(0,T,.02)}catch(e){}
+      src.forEach(s=>{try{s.stop(T+.15)}catch(e){}});
+    }
+  };
+}
+
+function vangelis(f,t,dest,S){
+  const a=ac(), env=a.createGain(), mix=a.createGain(), src=[];
+  const lp=a.createBiquadFilter();
+  lp.type='lowpass'; lp.Q.value=0.9;
+  lp.frequency.setValueAtTime(4200,t);
+  lp.frequency.exponentialRampToValueAtTime(2200,t+0.5);
+
+  const makeOsc=(det,gVal)=>{
+    const o=a.createOscillator(), g=a.createGain();
+    o.setPeriodicWave(pwv(f, n => Math.pow(n, -0.85) * (n===1 ? 1 : 0.55), 20));
+    o.frequency.value=f;
+    o.detune.setValueAtTime(det,t);
+    g.gain.value=gVal;
+    o.connect(g); g.connect(mix);
+    src.push(vib(a,o,t,5.2,9,0.25));
+    src.push(o); o.start(t);
+  };
+  makeOsc(0,0.9); makeOsc(+8,0.65); makeOsc(-11,0.55);
+
+  const sub=a.createOscillator(), sg=a.createGain();
+  sub.type='sine'; sub.frequency.value=f*0.5; sg.gain.value=0.35;
+  sub.connect(sg); sg.connect(mix);
+  src.push(sub); sub.start(t);
+
+  mix.connect(lp); lp.connect(env);
+
+  const vol=S.v||0.7;
+  env.gain.setValueAtTime(0,t);
+  env.gain.linearRampToValueAtTime(vol*0.6,t+0.08);
+  env.gain.linearRampToValueAtTime(vol,t+0.22);
+
+  return mkH(a,env,src,dest,S.rel||0.6);
+}
+// Melodias de domínio público. Notas: [MIDI, duração] em semicolcheias (null = pausa); acompanhamento da mão esquerda gerado por acordes.
+const K={C:[36,[52,55],43],F:[41,[57,60],48],G:[43,[55,59],50],D:[38,[54,57]],Em:[40,[55,59]],Am:[45,[57,60]],A:[45,[49,52]],D7:[38,[54,60]],G7:[43,[53,59]]};
+const put=(o,n,t,d)=>[].concat(n).forEach(m=>o.push([m,t,d,1])),
+mel=(o,seq,t,tr=0)=>{seq.forEach(([n,d])=>{if(n)o.push([n+tr,t,d,0]);t+=d});return t},
+lh=(o,c,t,p)=>{const[b,y,a]=K[c];if(p=='j'){put(o,b,t,3);put(o,y,t+4,3);put(o,a,t+8,3);put(o,y,t+12,3)}else if(p=='w'){put(o,b,t,4);put(o,y,t+4,3);put(o,y,t+8,3)}else{put(o,b,t,3);put(o,y,t+4,3)}},
+hold=(o,c,t,d)=>{put(o,K[c][0],t,d);put(o,K[c][1],t,d)};
+const SONGS={
+jingle:{info:'Jingle Bells · J. Pierpont, 1857',bpm:[116,70,160],mk(){const[C4,D4,E4,F4,G4]=[60,62,64,65,67],B={a:[[E4,4],[E4,4],[E4,8]],c:[[E4,4],[G4,4],[C4,6],[D4,2]],d:[[E4,16]],e:[[F4,4],[F4,4],[F4,6],[F4,2]],f:[[F4,4],[E4,4],[E4,4],[E4,2],[E4,2]],g:[[E4,4],[D4,4],[D4,4],[E4,4]],h:[[D4,8],[G4,8]],i:[[G4,4],[G4,4],[F4,4],[D4,4]],j:[[C4,16]]},
+BARS='aacdefgh'+'aacdefij',CH='CCCCFCCG'+'CCCCFCGC',o=[];
+BARS.split('').forEach((k,b)=>{mel(o,B[k],b*16);if(b==15)hold(o,'C',b*16,16);else lh(o,CH[b],b*16,'j')});return o}},
+adeste:{info:'Adeste Fideles (O Come, All Ye Faithful) · atribuído a J. F. Wade, c. 1743',bpm:[88,60,120],mk(){const o=[],M=[[[65,8],[60,4],[65,4]],[[67,8],[60,8]],[[69,4],[67,4],[69,4],[70,4]],[[69,8],[67,4],[65,4]],[[65,8],[64,4],[62,4]],[[64,4],[65,4],[67,4],[69,4]],[[64,8],[62,6],[60,2]],[[60,12],[null,4]],
+[[72,8],[70,4],[69,4]],[[70,8],[69,8]],[[67,4],[69,4],[65,4],[67,4]],[[64,6],[62,2],[60,4],[65,4]],[[65,4],[64,4],[65,4],[67,4]],[[65,8],[60,4],[69,4]],[[69,4],[67,4],[69,4],[70,4]],[[69,8],[67,4],[69,4]],
+[[70,4],[69,4],[67,4],[65,4]],[[64,8],[65,4],[70,4]],[[69,8],[67,6],[65,2]],[[65,12]]],
+H='G,G D,D G,C G,D Em,A D,G D,A D,D G,G Am,Em Am,C D,G G,D G,G G,C G,D Am,G D,C G,D7 G,G'.split(' ').map(s=>s.split(','));
+mel(o,[[65,4]],0,2);M.forEach((s,b)=>{mel(o,s,4+b*16,2);const t=4+b*16;if(b==19)hold(o,'G',t,12);else{lh(o,H[b][0],t,'h');lh(o,H[b][1],t+8,'h')}});return o}},
+silent:{info:'Silent Night (Stille Nacht) · F. X. Gruber, 1818',bpm:[66,40,100],mk(){const o=[],M=[[[67,6],[69,2],[67,4]],[[64,12]],[[67,6],[69,2],[67,4]],[[64,12]],[[74,8],[74,4]],[[71,12]],[[72,8],[72,4]],[[67,8],[null,4]],
+[[69,8],[69,4]],[[72,6],[71,2],[69,4]],[[67,6],[69,2],[67,4]],[[64,8],[null,4]],[[69,8],[69,4]],[[72,6],[71,2],[69,4]],[[67,6],[69,2],[67,4]],[[64,12]],
+[[74,8],[74,4]],[[77,6],[74,2],[71,4]],[[72,12]],[[76,12]],[[72,4],[67,4],[64,4]],[[67,6],[65,2],[62,4]],[[60,12]]],
+H='C C C C G7 G7 C C F F C C F F C C G7 G7 C C C G7 C'.split(' ');
+M.forEach((s,b)=>{mel(o,s,b*12);if(b==22)hold(o,'C',b*12,12);else lh(o,H[b],b*12,'w')});return o}}};
+let PJ=[];
+function loadSong(){if(pm)stop();const s=SONGS[$('#sg').value],b=$('#bp');PJ=s.mk();b.min=s.bpm[1];b.max=s.bpm[2];b.value=s.bpm[0];$('#info').textContent=s.info+' · som inspirado em Vangelis · toque em ▶'}
+const WI=m=>Math.floor(m/12)*7+[0,0,1,1,2,3,3,4,4,5,5,6][m%12],W0=WI(36),BK=m=>[1,3,6,8,10].includes(m%12),xk=m=>BK(m)?(WI(m)-W0+1)*40:(WI(m)-W0)*40+20,ky=m=>BK(m)?66:116,KW=(WI(84)-W0+1)*40;
+const SK='#e8b79a',OL='#3b2a24',SV='http://www.w3.org/2000/svg',mkE=(t,a)=>{const e=document.createElementNS(SV,t);for(const k in a)e.setAttribute(k,a[k]);$('#kb').append(e);return e};
+mkE('rect',{x:-3000,y:-3000,width:8000,height:7000,fill:'#4b4f55'});
+for(let m=36;m<=84;m++)if(!BK(m))mkE('rect',{id:'k'+m,x:(WI(m)-W0)*40+2,y:10,width:36,height:130,rx:5,fill:'#fffdf5',stroke:'#1c1c1c','stroke-width':2});
+for(let m=36;m<=84;m++)if(BK(m))mkE('rect',{id:'k'+m,x:xk(m)-12,y:10,width:24,height:76,rx:3,fill:'#1c1c1c'});
+const hands=['L','R'],HD={L:[],R:[]},EL={L:{},R:{}},AX={L:300,R:700},AG={L:300,R:700},CAM={x:300,w:560};
+hands.forEach(h=>{for(let j=0;j<5;j++)HD[h].push({c:[0,215,0,140],g:[0,215,0,140],key:null})});
+hands.forEach(h=>EL[h].po=mkE('path',{fill:OL,stroke:OL,'stroke-width':24,'stroke-linejoin':'round'}));
+hands.forEach(h=>EL[h].fo=HD[h].map(()=>mkE('line',{stroke:OL,'stroke-width':22,'stroke-linecap':'round'})));
+hands.forEach(h=>EL[h].pf=mkE('path',{fill:SK,stroke:SK,'stroke-width':18,'stroke-linejoin':'round'}));
+hands.forEach(h=>EL[h].ff=HD[h].map(()=>mkE('line',{stroke:SK,'stroke-width':16,'stroke-linecap':'round'})));
+hands.forEach(h=>EL[h].nl=HD[h].map(()=>mkE('ellipse',{rx:5,ry:6,fill:'#f7d6c3'})));
+let S=[],T0=0,ap=0,pi=0,act=[],pm=null,BDT=.2;
+function pick(h,n){const sg=h=='R'?1:-1,x=xk(n);let b=-1,bd=1e9;HD[h].forEach((f,j)=>{if(f.key!=null)return;const d=Math.abs(AX[h]+sg*(j-2)*34-x);if(d<bd){bd=d;b=j}});return b}
+function press(q){const j=pick(q.h,q.n);if(j<0)return;q.fi=j;HD[q.h][j].key=q.n;AG[q.h]=AG[q.h]*.5+(xk(q.n)-(q.h=='R'?1:-1)*(j-2)*34)*.5;const k=$('#k'+q.n);k.setAttribute('fill',cv('--ac'));k.dataset.c=(+k.dataset.c||0)+1;act.push(q)}
+function rel(q){const f=HD[q.h][q.fi];f.key=null;const k=$('#k'+q.n);k.dataset.c=(+k.dataset.c||1)-1;if(!+k.dataset.c)k.setAttribute('fill',BK(q.n)?'#1c1c1c':'#fffdf5')}
+function stop(){if(pm)pm.gain.value=0;pm=null;if(window._sa)_sa.pause();act.forEach(rel);act=[];$('#pb').textContent='▶ Tocar'}
+function frame(){if(pm){const now=AC.currentTime-T0;
+while(ap<S.length&&T0+S[ap].st<AC.currentTime+1.2){const q=S[ap++];hp(pm,q.f,T0+q.st,q.d)}
+while(pi<S.length&&S[pi].st-.08<=now)press(S[pi++]);
+act=act.filter(q=>{if(q.en-.02<=now){rel(q);return false}return true});
+if(pi>=S.length&&!act.length&&now>S[S.length-1].en+1.5)stop()}
+hands.forEach(h=>{const sg=h=='R'?1:-1,e=EL[h];AX[h]+=(AG[h]-AX[h])*.12;
+HD[h].forEach((f,j)=>{f.g[0]=j?AX[h]+sg*(j-2)*14:AX[h]-sg*40;f.g[1]=j?215:250;f.g[2]=f.key!=null?xk(f.key):AX[h]+sg*(j-2)*34;f.g[3]=f.key!=null?ky(f.key):140;
+for(let q=0;q<4;q++)f.c[q]+=(f.g[q]-f.c[q])*.3;[e.fo[j],e.ff[j]].forEach(l=>{l.setAttribute('x1',f.c[0]);l.setAttribute('y1',f.c[1]);l.setAttribute('x2',f.c[2]);l.setAttribute('y2',f.c[3])});e.nl[j].setAttribute('cx',f.c[2]);e.nl[j].setAttribute('cy',f.c[3]-1)});
+const o=h=='R'?[0,1,2,3,4]:[4,3,2,1,0],pts=o.map(j=>HD[h][j].c),wx=pts.reduce((m,q)=>m+q[0],0)/5,d='M'+(wx-24)+',340L'+pts.map(q=>q[0]+','+q[1]).join('L')+'L'+(wx+24)+',340Z';e.po.setAttribute('d',d);e.pf.setAttribute('d',d)});
+const w=Math.min(KW,Math.max(560,Math.abs(AX.R-AX.L)+380)),cx=(AX.L+AX.R)/2;let x=cx-w/2;x=w>=KW?(KW-w)/2:Math.max(-20,Math.min(KW-w+20,x));
+CAM.w+=(w-CAM.w)*.08;CAM.x+=(x-CAM.x)*.08;const hh=CAM.w*340/560;$('#kb').setAttribute('viewBox',CAM.x+' '+(340-hh)+' '+CAM.w+' '+hh);requestAnimationFrame(frame)}
+frame();
+function hp(d,f,t,du){const h=vangelis(f,t,d,{v:0.75,rel:0.65});h.rel(t+Math.max(du,.55)*1.25)}
+function unlock(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+try{if(!window._sa){const n=800,u=new Uint8Array(44+n*2),w=new DataView(u.buffer),s=(o,t)=>{for(let i=0;i<t.length;i++)u[o+i]=t.charCodeAt(i)};s(0,'RIFF');w.setUint32(4,36+n*2,true);s(8,'WAVEfmt ');w.setUint32(16,16,true);w.setUint16(20,1,true);w.setUint16(22,1,true);w.setUint32(24,8000,true);w.setUint32(28,16000,true);w.setUint16(32,2,true);w.setUint16(34,16,true);s(36,'data');w.setUint32(40,n*2,true);for(let i=0;i<n;i+=2)w.setInt16(44+i*2,1,true);let b='';u.forEach(x=>b+=String.fromCharCode(x));window._sa=new Audio('data:audio/wav;base64,'+btoa(b));_sa.loop=true;_sa.setAttribute('playsinline','')}_sa.play().catch(()=>{})}catch(e){}}
+function prel(){if(pm){stop();return}unlock();const a=ac(),dt=60/+$('#bp').value/4;
+S=PJ.map(x=>{const st=x[1]*dt;return{n:x[0],h:x[3]?'L':'R',f:440*Math.pow(2,(x[0]-69)/12),st,d:x[2]*dt,en:st+Math.max(dt*.5,x[2]*dt*.9)}}).sort((u,v)=>u.st-v.st);
+pm=a.createGain();pm.gain.value=.55;pm.connect(MBn().in);T0=a.currentTime+.4;ap=pi=0;act=[];$('#pb').textContent='■ Parar'}
+$('#sg').onchange=loadSong;loadSong();
+</script></body></html>
